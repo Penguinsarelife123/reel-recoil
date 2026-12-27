@@ -4,7 +4,7 @@ A first-person shooter on a rooftop casino. Every gun has a mini slot machine bo
 
 It runs in a desktop browser. Nothing to install.
 
-**Play:** <https://penguinsarelife123.github.io/reel-recoil/> (once GitHub Pages is on), or download [`docs/index.html`](docs/index.html) and double-click it.
+**Play:** <https://penguinsarelife123.github.io/reel-recoil/>, or download [`docs/index.html`](docs/index.html) and double-click it.
 
 ## Playing with friends
 
@@ -51,7 +51,7 @@ Chips are play money, earned by playing. There is nothing to buy.
 
 ```
 npm install
-npm run build    # writes docs/index.html
+npm run build    # writes docs/index.html; copy it to the gh-pages branch to update the live game
 npm test         # plays three full bot matches without graphics and checks the rules
 npm run light    # re-bakes the arena's lighting after changing src/arena.js
 ```
