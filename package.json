@@ -1,0 +1,25 @@
+{
+  "name": "reel-recoil",
+  "version": "1.0.0",
+  "description": "A browser first-person shooter where every gun carries a slot machine.",
+  "main": "src/main.js",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs src/main.js docs/index.html",
+    "light": "node tools/bake-light.mjs 128",
+    "test": "node tests/sim.test.mjs",
+    "test:browser": "npm run build && mkdir -p dist && cp docs/index.html dist/ && node tests/input.mjs && node tests/net.mjs"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "three": "^0.170.0",
+    "three-mesh-bvh": "^0.8.3"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-condensed": "^6.0.0",
+    "@fontsource/limelight": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "peer": "^1.0.2"
+  },
+  "private": true
+}

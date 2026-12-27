@@ -1,0 +1,23 @@
+// The seven reel symbols, drawn once and shared by the guns, the cabinets and the interface.
+export const SYMBOLS = ['seven', 'bar', 'bell', 'cherry', 'shoe', 'clover', 'gem'];
+const P = Math.PI;
+const draw = {
+  seven(c) { c.fillStyle = '#c8202f'; c.strokeStyle = '#f0b43c'; c.lineWidth = 7; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-34, -40); c.lineTo(36, -40); c.lineTo(36, -22); c.quadraticCurveTo(6, 8, 4, 42); c.lineTo(-20, 42); c.quadraticCurveTo(-18, 6, 8, -18); c.lineTo(-16, -18); c.lineTo(-20, -8); c.lineTo(-34, -8); c.closePath(); c.stroke(); c.fill(); },
+  bar(c) { for (const y of [-30, 0, 30]) { c.fillStyle = '#16303f'; c.beginPath(); c.roundRect(-44, y - 13, 88, 26, 5); c.fill(); c.strokeStyle = '#d9a441'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#f7ecd2'; c.font = '700 22px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('B A R', 0, y + 1.5); } },
+  bell(c) { c.fillStyle = '#e2a226'; c.strokeStyle = '#7d4c0c'; c.lineWidth = 5; c.beginPath(); c.moveTo(-38, 26); c.quadraticCurveTo(-26, 16, -25, -6); c.quadraticCurveTo(-24, -36, 0, -40); c.quadraticCurveTo(24, -36, 25, -6); c.quadraticCurveTo(26, 16, 38, 26); c.closePath(); c.fill(); c.stroke(); c.beginPath(); c.arc(0, 34, 9, 0, P * 2); c.fill(); c.stroke(); c.fillStyle = 'rgba(255,245,205,.75)'; c.beginPath(); c.ellipse(-10, -12, 5, 15, 0.25, 0, P * 2); c.fill(); },
+  cherry(c) { c.strokeStyle = '#2f7a34'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-18, 12); c.quadraticCurveTo(-12, -22, 16, -40); c.quadraticCurveTo(18, -14, 21, 8); c.stroke(); c.fillStyle = '#4d9d45'; c.beginPath(); c.ellipse(32, -32, 16, 8, 0.4, 0, P * 2); c.fill(); for (const [x, y] of [[-20, 24], [22, 20]]) { c.fillStyle = '#c4162b'; c.beginPath(); c.arc(x, y, 19, 0, P * 2); c.fill(); c.strokeStyle = '#6d0a18'; c.lineWidth = 4; c.stroke(); c.fillStyle = 'rgba(255,230,225,.8)'; c.beginPath(); c.ellipse(x - 7, y - 7, 5, 3.5, -0.7, 0, P * 2); c.fill(); } },
+  shoe(c) { c.strokeStyle = '#3c5c78'; c.lineWidth = 24; c.lineCap = 'butt'; c.beginPath(); c.arc(0, -6, 27, P * 0.84, P * 0.16); c.lineTo(20, 38); c.moveTo(-22.6, 7); c.lineTo(-20, 38); c.stroke(); c.strokeStyle = '#9db8cc'; c.lineWidth = 5; c.beginPath(); c.arc(0, -6, 33, P * 0.95, P * 0.05); c.stroke(); c.fillStyle = '#f7ecd2'; for (const a of [0.86, 1.08, 1.3, 1.7, 1.92, 2.14]) { c.beginPath(); c.arc(Math.cos(a * P) * 26, -6 + Math.sin(a * P) * 26, 3.6, 0, P * 2); c.fill(); } },
+  clover(c) { c.strokeStyle = '#1d6b35'; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 2); c.quadraticCurveTo(4, 26, 18, 42); c.stroke(); for (let i = 0; i < 4; i++) { c.save(); c.translate(0, -4); c.rotate(i * P / 2 + P / 4); c.fillStyle = '#2f9a4c'; c.strokeStyle = '#155028'; c.lineWidth = 3.5; c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-28, -10, -24, -40, 0, -29); c.bezierCurveTo(24, -40, 28, -10, 0, 0); c.fill(); c.stroke(); c.restore(); } },
+  gem(c) { const f = (col, ...p) => { c.fillStyle = col; c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); }; f('#1c8fb8', [-40, -10], [-22, -34], [22, -34], [40, -10], [0, 40]); f('#8fe0f2', [-22, -34], [0, -34], [-14, -10], [-40, -10]); f('#c9f4fb', [0, -34], [22, -34], [14, -10], [-14, -10]); f('#5cc3dd', [22, -34], [40, -10], [14, -10]); f('#2ea9cf', [-14, -10], [14, -10], [0, 40]); f('#64cde4', [-40, -10], [-14, -10], [0, 40]); c.strokeStyle = '#0d4c66'; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-40, -10); c.lineTo(-22, -34); c.lineTo(22, -34); c.lineTo(40, -10); c.lineTo(0, 40); c.closePath(); c.stroke(); },
+};
+export function drawSymbol(ctx, name, x, y, s) { ctx.save(); ctx.translate(x, y); ctx.scale(s / 100, s / 100); draw[name](ctx); ctx.restore(); }
+
+// A reel strip: symbols stacked from top to bottom on ivory paper.
+export function reelStrip(size = 128) {
+  const c = document.createElement('canvas'); c.width = size; c.height = size * SYMBOLS.length; const x = c.getContext('2d');
+  x.fillStyle = '#f6ead0'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = 'rgba(150,105,40,.28)'; x.fillRect(0, 0, 3, c.height); x.fillRect(size - 3, 0, 3, c.height);
+  SYMBOLS.forEach((s, i) => { x.fillStyle = 'rgba(150,105,40,.35)'; x.fillRect(size * 0.12, i * size, size * 0.76, 1.5); drawSymbol(x, s, size / 2, (i + 0.5) * size, size * 0.8); });
+  return c;
+}
+const cache = {};
+export function symbolURL(name, size = 96) { const k = name + size; if (!cache[k]) { const c = document.createElement('canvas'); c.width = c.height = size; drawSymbol(c.getContext('2d'), name, size / 2, size / 2, size * 0.94); cache[k] = c.toDataURL(); } return cache[k]; }

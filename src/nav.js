@@ -1,0 +1,24 @@
+// Walkable grid over every level of the arena, with jumps and drops, searched with A*.
+import { BOUNDS } from './arena.js';
+import { V } from './util.js';
+
+const C = 0.6, UP = V(0, 1, 0), DN = V(0, -1, 0);
+export class Nav {
+  constructor(phys) {
+    const nx = this.nx = Math.floor((BOUNDS.x * 2) / C), nz = this.nz = Math.floor((BOUNDS.z * 2) / C); this.cols = Array.from({ length: nx * nz }, () => []); this.N = []; const o = V(), p = V();
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const x = -BOUNDS.x + (i + 0.5) * C, z = -BOUNDS.z + (k + 0.5) * C; let y = 9; for (let g = 0; g < 8; g++) { o.set(x, y, z); const h = phys.ray(o, DN, 12); if (!h) break; y = h.point.y - 0.05; if (h.normal.y < 0.7 || h.point.y > 4.8) continue; p.set(x, h.point.y, z); o.set(x, h.point.y + 0.1, z); if (phys.ray(o, UP, 1.7) || phys.hits(p, 0.33, 0.78, 1.45)) continue; const id = this.N.length; this.N.push({ id, x, y: h.point.y, z, i, k, e: [] }); this.cols[i + k * nx].push(id); } }
+    for (const a of this.N) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dz) continue; const i = a.i + dx, k = a.k + dz; if (i < 0 || k < 0 || i >= nx || k >= nz) continue; for (const id of this.cols[i + k * nx]) { const b = this.N[id], dy = b.y - a.y, L = Math.hypot(dx, dz) * C; if (dy > 1.4 || dy < -4.5) continue; if (dx && dz && !(this.at(a.i + dx, a.k, a.y) && this.at(a.i, a.k + dz, a.y))) continue; if (Math.abs(dy) <= 0.46) a.e.push(id, L + Math.abs(dy) * 0.6); else { o.set(a.x, Math.max(a.y, b.y) + 0.8, a.z); p.set(b.x, Math.max(a.y, b.y) + 0.8, b.z); if (!phys.clear(o, p)) continue; a.e.push(id, L + (dy > 0 ? 2.6 + dy : 1.4)); } } }
+    // keep only the part that can be reached from the plaza
+    const s = this.near(V(0, 0, 6)), seen = new Uint8Array(this.N.length), q = [s]; seen[s] = 1; while (q.length) { const a = this.N[q.pop()]; for (let j = 0; j < a.e.length; j += 2) if (!seen[a.e[j]]) { seen[a.e[j]] = 1; q.push(a.e[j]); } } this.ok = seen; this.count = seen.reduce((a, b) => a + b, 0);
+    this.g = new Float32Array(this.N.length); this.from = new Int32Array(this.N.length); this.mark = new Uint32Array(this.N.length); this.done = new Uint32Array(this.N.length); this.gen = 0;
+  }
+  at(i, k, y) { const c = this.cols[i + k * this.nx]; return c && c.some((id) => Math.abs(this.N[id].y - y) < 0.5); }
+  near(p) { const ci = Math.floor((p.x + BOUNDS.x) / C), ck = Math.floor((p.z + BOUNDS.z) / C); let best = -1, bd = 1e9; for (let r = 0; r < 5 && best < 0; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue; const i = ci + dx, k = ck + dz; if (i < 0 || k < 0 || i >= this.nx || k >= this.nz) continue; for (const id of this.cols[i + k * this.nx]) { if (this.ok && !this.ok[id]) continue; const n = this.N[id], d = Math.hypot(n.x - p.x, n.z - p.z) + Math.abs(n.y - p.y) * 2.5; if (d < bd) { bd = d; best = id; } } } return best; }
+  random(R = Math.random) { for (;;) { const i = (R() * this.N.length) | 0; if (this.ok[i]) return this.N[i]; } }
+  // Path from a to b as points; danger(node) can add cost to exposed places.
+  path(a, b, danger) {
+    const s = this.near(a), t = this.near(b); if (s < 0 || t < 0) return null; const { N, g, from, mark, done } = this, gen = ++this.gen, T = N[t], heap = [], h = (n) => Math.hypot(n.x - T.x, n.z - T.z) + Math.abs(n.y - T.y) * 0.8; const up = (i) => { const x = heap[i]; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= x[0]) break; heap[i] = heap[p]; i = p; } heap[i] = x; }, pop = () => { const r = heap[0], x = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= x[0]) break; heap[i] = heap[c]; i = c; } heap[i] = x; } return r; };
+    g[s] = 0; mark[s] = gen; from[s] = -1; heap.push([h(N[s]), s]); let it = 0; while (heap.length && it++ < 60000) { const [, id] = pop(); if (id === t) break; if (done[id] === gen) continue; done[id] = gen; const n = N[id]; for (let j = 0; j < n.e.length; j += 2) { const o = n.e[j]; if (done[o] === gen) continue; const c = g[id] + n.e[j + 1] + (danger ? danger(N[o]) : 0); if (mark[o] !== gen || c < g[o]) { g[o] = c; mark[o] = gen; from[o] = id; heap.push([c + h(N[o]), o]); up(heap.length - 1); } } }
+    if (mark[t] !== gen) return null; const out = []; for (let i = t; i >= 0; i = from[i]) out.push(N[i]); out.reverse(); const r = [out[0]]; for (let i = 1; i < out.length - 1; i++) { const a1 = r[r.length - 1], b1 = out[i], c1 = out[i + 1]; if (Math.sign(b1.x - out[i - 1].x) !== Math.sign(c1.x - b1.x) || Math.sign(b1.z - out[i - 1].z) !== Math.sign(c1.z - b1.z) || Math.abs(c1.y - b1.y) > 0.3 || Math.abs(b1.y - a1.y) > 0.3) r.push(b1); } r.push(out[out.length - 1]); return r;
+  }
+}
