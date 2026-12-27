@@ -47,13 +47,35 @@ Everyone connects directly to the host's browser. GitHub only serves the page, a
 
 Chips are play money, earned by playing. There is nothing to buy.
 
+## The casino floor
+
+Press **Casino floor** in the lobby and the lift takes you down to a hall where nobody can shoot. Walk around, meet the friends in your room, and bet the chips you earned upstairs.
+
+| Game | Pays back | How it works |
+| --- | --- | --- |
+| Blackjack (3 tables) | about 99% with careful play | Dealer stands on 17, blackjack pays 3 to 2, double on your first two cards |
+| Roulette (2 tables) | 97.3% | One zero. Bet on numbers, dozens, columns, red or black |
+| Slots (30 machines) | 95% | A win about every 5 spins, up to 100 times your bet |
+| The Big Wheel | 94.5 to 95% | 40 wedges, five prizes from ×2.1 to ×19 |
+| Penguin Derby | 93 to 95% | Six penguins, a new race every 47 seconds, the same race for everyone in the room |
+
+The house keeps a little of every bet, so the reliable way to earn chips is still winning matches. The cashier shows these rates in the game. A bet is saved the moment you place it and a win the moment it is decided, so closing the page never loses either.
+
+| Key | Action |
+| --- | --- |
+| W A S D, mouse | Walk and look |
+| E | Sit down at a game, or leave it |
+| Space | Spin or deal while seated |
+| V | Switch between seeing your character and first person |
+| Esc | Menu |
+
 ## Working on it
 
 ```
 npm install
 npm run build    # writes docs/index.html; copy it to the gh-pages branch to update the live game
-npm test         # plays three full bot matches without graphics and checks the rules
-npm run light    # re-bakes the arena's lighting after changing src/arena.js
+npm test         # plays three full bot matches and millions of casino rounds without graphics
+npm run light    # re-bakes the lighting after changing src/arena.js or src/casino-map.js
 ```
 
 | File | What it holds |
@@ -64,6 +86,9 @@ npm run light    # re-bakes the arena's lighting after changing src/arena.js
 | `src/look.js`, `src/body.js`, `src/rig.js` | Character options, the models built from them, animation |
 | `src/guns-data.js`, `src/guns.js`, `src/slots.js` | Gun numbers, gun models, reel odds |
 | `src/move.js`, `src/bots.js`, `src/sim.js` | Movement, bots, rounds and scoring |
+| `src/casino-games.js` | Casino rules and odds |
+| `src/casino-map.js`, `src/casino-world.js`, `src/casino.js` | The hall, its moving parts, and playing in it |
+| `src/cards.js`, `src/penguin.js` | Playing cards and penguins |
 | `src/net.js` | Rooms and player-to-player traffic |
 | `src/ui.js`, `src/hud.js`, `src/main.js` | Menus, in-game display, and the loop that joins it all |
 

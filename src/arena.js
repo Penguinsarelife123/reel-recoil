@@ -14,8 +14,8 @@ export const SURF = ['stone', 'carpet', 'wood', 'metal', 'soft', 'glass', 'card'
 export const TEAM = [{ name: 'Emerald', hex: '#17a679', deep: '#0b4f3d', neon: '#38ffba' }, { name: 'Ruby', hex: '#d2334a', deep: '#66101f', neon: '#ff4058' }];
 export const VOL = { min: [-36, -1, -27], n: [72, 12, 54], step: 1 };
 
-class Builder {
-  constructor() { this.parts = {}; this.tri = []; this.surf = []; this.lamps = []; this.signs = []; this.bulbs = []; this.leaves = []; this.M = new THREE.Matrix4(); this.r = rng(77); }
+export class Builder {
+  constructor() { this.parts = {}; this.tri = []; this.surf = []; this.lamps = []; this.signs = []; this.bulbs = []; this.leaves = []; this.spots = []; this.M = new THREE.Matrix4(); this.r = rng(77); }
   at(x, y, z, ry, fn) { const o = this.M; this.M = o.clone().multiply(M4(x, y, z, ry)); fn(); this.M = o; }
   put(mat, g, m, o = {}) {
     if (m) g.applyMatrix4(m); g.applyMatrix4(this.M); const t = TILE[mat.replace(/D$/, '')] || 1;
@@ -36,6 +36,8 @@ class Builder {
   lamp(x, y, z, color, k = 1, glow = 1) { const p = new THREE.Vector3(x, y, z).applyMatrix4(this.M); this.lamps.push({ p: p.toArray(), color, k, glow }); }
   bulb(x, y, z, color = '#ffc46b', s = 0.045, phase = 0) { const p = new THREE.Vector3(x, y, z).applyMatrix4(this.M); this.bulbs.push([p.x, p.y, p.z, s, color, phase]); }
   sign(kind, w, h, x, y, z, ry, o = {}) { const p = new THREE.Vector3(x, y, z).applyMatrix4(this.M), q = new THREE.Quaternion().setFromRotationMatrix(this.M), e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); this.signs.push({ kind, w, h, p: p.toArray(), ry: ry + e.y, ...o }); }
+  // A place where a visitor can do something: where to stand, what to face, and the camera to use.
+  spot(kind, o) { const w = (a) => new THREE.Vector3(...a).applyMatrix4(this.M).toArray(); this.spots.push({ kind, id: this.spots.length, r: o.r || 1.25, fov: o.fov || 50, label: o.label, i: o.i, at: w(o.at), look: w(o.look), cam: w(o.cam), to: w(o.to), M: this.M.toArray() }); }
   // Leafy volume: a dark core plus leaves scattered over its surface.
   hedge(w, h, d, x, y, z, n = 205) {
     this.paint(chamferBox(w * 0.86, h * 0.9, d * 0.8, 0.08), M4(x, y + h * 0.45, z), '#1a3014', 0.95);
@@ -48,10 +50,10 @@ class Builder {
   }
 }
 
-const IV = '#efe3c6', BLK = '#0c0f10', GOLD = '#d49a3a';
+export const IV = '#efe3c6', GOLD = '#d49a3a';
 const ring = (r, y0, y1, r2 = r) => [[r, y0], [r2, y1]];
 
-function column(b, x, z, y0, h, r = 0.4) {
+export function column(b, x, z, y0, h, r = 0.4) {
   b.at(x, y0, z, 0, () => {
     b.put('terrazzo', lathe([[r * 1.6, 0], [r * 1.6, 0.16], [r * 1.38, 0.23], [r * 1.38, 0.34], [r * 1.12, 0.43]], 28), null, { uv: 'm' });
     b.put('limestone', lathe(ring(r, 0.4, h - 0.6, r * 0.93), 80, { flute: 16, depth: 0.1 }), null, { uv: 'm' });
@@ -83,11 +85,10 @@ function rouletteTable(b, x, z, ry) {
     b.solid(1.6, 1.0, 3.35, 0, 0, 0, 0, 'wood');
   });
 }
-function blackjackTable(b, x, z, ry) {
+export function blackjackTable(b, x, z, ry) {
   b.at(x, 0, z, ry, () => {
     const arc = (r, n = 20) => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * PI; return [Math.cos(a) * r, Math.sin(a) * r * 0.92]; }), lay = (g, y) => M4(0, y, 0, 0, H);
-    const up = (pts) => pts.map(([a, c]) => [a, -c]).reverse();
-    b.put('felt', extrude(up(arc(1.16)), 0.03, 0.004), lay(0, 0.925)); b.put('walnut', extrude(up(arc(1.3)), 0.11, 0.02), lay(0, 0.86));
+    b.put('felt', extrude(arc(1.16), 0.03, 0.004), lay(0, 0.925)); b.put('walnut', extrude(arc(1.3), 0.11, 0.02), lay(0, 0.86));
     b.put('leather', tube(arc(1.24, 16).map(([a, c]) => [a, 0.945, c]), 0.062, 40, 8)); for (const s of [-0.62, 0.62]) b.put('walnut', lathe([[0.3, 0], [0.3, 0.05], [0.13, 0.12], [0.11, 0.55], [0.2, 0.8]], 20), M4(s, 0, 0.45), { uv: 'm' });
     b.solid(2.6, 1.0, 1.25, 0, 0, 0.55, 0, 'wood');
   });
@@ -104,24 +105,24 @@ export function dieGeo(put, s, col, pip, rough = 0.12) {
   put(chamferBox(s, s, s, s * 0.09), null, col, rough); const faces = [[0, 0, 1], [PI, 0, 6], [H, 0, 2], [-H, 0, 5], [0, -H, 3], [0, H, 4]];
   for (const [ry, rx, n] of faces) for (const [u, v] of PIPS[n]) put(cyl(s * 0.082, s * 0.012, 16, s * 0.004), M4(0, 0, 0, ry, rx).multiply(M4(u * s * 0.25, v * s * 0.25, s / 2 - s * 0.006, 0, H)), pip, 0.35);
 }
-function die(b, x, y, z, s, ry, red) { b.at(x, y + s / 2, z, ry, () => dieGeo((g, m, c, r) => b.paint(g, m, c, r), s, red ? '#a80f22' : IV, red ? IV : '#15171a')); b.solid(s, s, s, x, y, z, ry, 'card'); }
+export function die(b, x, y, z, s, ry, red) { b.at(x, y + s / 2, z, ry, () => dieGeo((g, m, c, r) => b.paint(g, m, c, r), s, red ? '#a80f22' : IV, red ? IV : '#15171a')); b.solid(s, s, s, x, y, z, ry, 'card'); }
 export function chipGeo(r, h, color, spot = IV) {
   const l = lathe([[r * 0.95, 0], [r, h * 0.12], [r, h * 0.88], [r * 0.95, h], [r * 0.74, h], [r * 0.72, h * 0.95], [r * 0.56, h * 0.95], [r * 0.54, h], [0, h]], 40), A = new THREE.Color(color), S = new THREE.Color(spot);
   const I = l.index.array, P = l.attributes.position, N = l.attributes.normal, p = [], n = [], c = [], q = [], rm = []; // every quad owns its corners, so the painted spots have hard edges
   for (let i = 0; i < I.length; i += 6) { const o = p.length / 3; let x = 0, z = 0; for (const k of [0, 1, 2, 4]) { const v = I[i + k]; p.push(P.getX(v), P.getY(v), P.getZ(v)); n.push(N.getX(v), N.getY(v), N.getZ(v)); x += P.getX(v) / 4; z += P.getZ(v) / 4; } const R = Math.hypot(x, z) / r, a = ((Math.atan2(z, x) / (PI * 2) + 1) * 8) % 1, k = (R > 0.72 && a < 0.4) || (R < 0.72 && R > 0.6) ? S : A; for (let e = 0; e < 4; e++) { c.push(k.r, k.g, k.b); rm.push(0.38, 0, 0, 0); } q.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('aRM', new THREE.Float32BufferAttribute(rm, 4)); g.setIndex(q); return g;
 }
-function chips(b, x, z, n, r, y = 0, h = 0.24) {
+export function chips(b, x, z, n, r, y = 0, h = 0.24) {
   const C = ['#9c1426', '#0d5f48', '#16181b', '#c08a2c', '#1f3566']; for (let i = 0; i < n; i++) { const g = chipGeo(r, h * 0.985, C[(b.r() * 5) | 0]); g.applyMatrix4(M4(x + (b.r() - 0.5) * 0.09, y + i * h, z + (b.r() - 0.5) * 0.09, b.r() * 6)); g.applyMatrix4(b.M); (b.parts.paint ||= []).push(g); } b.post(r, n * h, x, y, z, 'card', 16);
 }
-function planter(b, x, z, w, d, ry, hh = 0.9, palm = 0) {
+export function planter(b, x, z, w, d, ry, hh = 0.9, palm = 0) {
   b.at(x, 0, z, ry, () => {
     b.put('limestone', chamferBox(w, 0.62, d, 0.03), M4(0, 0.31, 0)); b.put('brass', chamferBox(w + 0.05, 0.05, d + 0.05, 0.015), M4(0, 0.1, 0)); b.put('terrazzo', chamferBox(w + 0.1, 0.07, d + 0.1, 0.02), M4(0, 0.63, 0));
     b.put('pebbleD', panel(d - 0.14, w - 0.14, 0.05), M4((w - 0.14) / 2, 0.668, 0, H, -H), { uv: 'm' });
     if (hh) b.hedge(w - 0.34, hh, d - 0.34, 0, 0.62, 0); if (palm) palmTree(b, 0, 0.6, 0, palm); b.solid(w, 0.66 + hh * 0.96, d, 0, 0, 0, 0, hh ? 'soft' : 'stone'); b.lamp(0, 0.3, d / 2 + 0.25, '#ffcf8a', 0.18, 0);
   });
 }
-function palmTree(b, x, y, z, h) {
+export function palmTree(b, x, y, z, h) {
   const r = b.r, lean = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.4; const top = [x + lean, y + h, z + lz];
   const g = tube([[x, y, z], [x + lean * 0.25, y + h * 0.4, z + lz * 0.2], [x + lean * 0.7, y + h * 0.8, z + lz * 0.7], top], 0.12, 22, 9); const p = g.attributes.position; void p; b.put('walnut', g);
   for (let i = 1; i < 16; i++) { const t = i / 16; b.put('walnut', lathe([[0.125, 0], [0.155, 0.05], [0.12, 0.08]], 9), M4(x + lean * t * t * (1.6 - 0.6 * t), y + h * t, z + lz * t * t * (1.6 - 0.6 * t)), { uv: 'm' }); }
@@ -132,14 +133,14 @@ function palmTree(b, x, y, z, h) {
   }
   const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); f.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); f.setIndex(P.map((_, i) => i).slice(0, P.length / 3)); b.put('frond', f, null, { color: '#2f5a24', rm: [0.55, 0, 0, 0] });
 }
-function booth(b, x, z, ry, w = 3.2) { // tufted leather sofa; the back is high enough to crouch behind
+export function booth(b, x, z, ry, w = 3.2) { // tufted leather sofa; the back is high enough to crouch behind
   b.at(x, 0, z, ry, () => {
     b.put('walnut', chamferBox(w, 0.16, 1.05, 0.03), M4(0, 0.08, 0)); b.put('leather', chamferBox(w - 0.3, 0.34, 0.78, 0.08), M4(0, 0.33, 0.1)); b.put('leather', chamferBox(w, 1.02, 0.2, 0.07), M4(0, 0.67, -0.42));
     b.put('leatherD', panel(w - 0.36, 0.66, 0.035), M4(0, 0.5, -0.315), { uv: 'm' }); for (const s of [-1, 1]) b.put('leather', chamferBox(0.2, 0.62, 1.0, 0.07), M4(s * (w / 2 - 0.1), 0.46, 0.02)); b.put('brass', chamferBox(w + 0.03, 0.035, 0.24, 0.01), M4(0, 1.195, -0.42));
     b.solid(w, 1.2, 0.26, 0, 0, -0.42, 0, 'soft'); b.solid(w, 0.52, 0.8, 0, 0, 0.1, 0, 'soft');
   });
 }
-function bar(b, x, z, s) {
+export function bar(b, x, z, s) {
   const T = TEAM[s < 0 ? 0 : 1];
   b.at(x, 0, z, 0, () => {
     const W = 5.4, D = 3.4, wall = (w, px, pz, ry) => b.at(px, 0, pz, ry, () => {

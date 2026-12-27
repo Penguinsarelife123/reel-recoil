@@ -158,7 +158,8 @@ export class Pipeline {
     for (let i = 0; i < 14; i++) { const l = near[i]?.[1]; if (l) { lu.uLp.value[i].copy(l.p); lu.uLc.value[i].set(l.c.r, l.c.g, l.c.b).multiplyScalar(l.k * (1 - Math.min(1, Math.max(0, Math.sqrt(near[i][0]) - 30) / 14))); } else lu.uLc.value[i].set(0, 0, 0); }
     blit(r, this.mHalf, this.half);
     this.mBlur.uniforms.a.value = this.half.textures[0]; this.mBlur.uniforms.b.value = this.half.textures[1]; this.mBlur.uniforms.uTx.value.set(1 / this.half.width, 1 / this.half.height); blit(r, this.mBlur, this.half2);
-    const c = this.mComp.uniforms; c.tCol.value = this.rt.texture; c.a.value = this.half2.textures[0]; c.b.value = this.half2.textures[1]; c.uHalf.value.set(this.half2.width, this.half2.height); blit(r, this.mComp, this.comp);
+    { const u = this.mBlur.uniforms; u.a.value = this.half2.textures[0]; u.b.value = this.half2.textures[1]; u.uTx.value.multiplyScalar(2); blit(r, this.mBlur, this.half); } // a second, wider pass removes the grain left on nearby flat surfaces
+    const c = this.mComp.uniforms; c.tCol.value = this.rt.texture; c.a.value = this.half.textures[0]; c.b.value = this.half.textures[1]; c.uHalf.value.set(this.half.width, this.half.height); blit(r, this.mComp, this.comp);
     let src = this.comp; const d = this.mDown.uniforms;
     this.bl.forEach(([a], i) => { d.t.value = src.texture; d.uTx.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i === 0 ? 1 : 0; blit(r, this.mDown, a); src = a; });
     const u = this.mUp.uniforms; for (let i = this.bl.length - 2; i >= 0; i--) { u.t.value = src.texture; u.u.value = this.bl[i][0].texture; u.uTx.value.set(1 / src.width, 1 / src.height); blit(r, this.mUp, this.bl[i][1]); src = this.bl[i][1]; }

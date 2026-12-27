@@ -19,7 +19,7 @@ export class Room {
   // Positions go over a lossy channel: a late position is worthless, so it is never resent.
   fast(c, on) { try { const d = c.peerConnection.createDataChannel('fast', { negotiated: true, id: 101, ordered: false, maxRetransmits: 0 }); d.onmessage = (e) => { try { on(JSON.parse(e.data)); } catch { /* skip a damaged packet */ } }; return d; } catch { return null; } }
   send(m, to, except) { for (const [id, q] of this.peers) if ((to == null || id === to) && id !== except && q.c.open) q.c.send(m); }
-  quick(m, to) { const s = JSON.stringify(m); for (const [id, q] of this.peers) { if (to != null && id !== to) continue; if (q.fast?.readyState === 'open') { if (q.fast.bufferedAmount < 60000) q.fast.send(s); } else if (q.c.open) q.c.send(m); } }
+  quick(m, to, except) { const s = JSON.stringify(m); for (const [id, q] of this.peers) { if ((to != null && id !== to) || id === except) continue; if (q.fast?.readyState === 'open') { if (q.fast.bufferedAmount < 60000) q.fast.send(s); } else if (q.c.open) q.c.send(m); } }
   close() { this.closed = true; for (const q of this.peers.values()) q.c.close(); this.peers.clear(); this.peer?.destroy(); }
 }
 

@@ -9,10 +9,10 @@ import { reelStrip, drawSymbol } from './symbols.js';
 import { rng, damp, clamp } from './util.js';
 import LIGHT from './lightvol.js';
 
-const C = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
-const tex = (c, o = {}) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; Object.assign(t, o); return t; };
+export const C = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+export const tex = (c, o = {}) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; Object.assign(t, o); return t; };
 
-function signTexture(s) {
+export function signTexture(s) {
   const k = s.main ? 110 : 170, [c, x] = C(Math.round(s.w * k), Math.round(s.h * k)), W = c.width, H = c.height; const f = (px) => { x.font = `${px}px Limelight, serif`; }; let px = H * 0.78; f(px); const m = x.measureText(s.kind).width; if (m > W * 0.9) { px *= (W * 0.9) / m; f(px); }
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; const cy = H * 0.54;
   if (s.main) { x.fillStyle = '#3a0a10'; x.fillText(s.kind, W / 2, cy); }
@@ -34,17 +34,32 @@ function cardAtlas() {
   }); return tex(c);
 }
 
-function decodeVolume() {
+export function decodeVolume(LIGHT, VOL) {
   const [nx, ny, nz] = VOL.n; let d; if (LIGHT) { const s = atob(LIGHT); d = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) d[i] = s.charCodeAt(i); } else { d = new Uint8Array(nx * ny * nz * 4); for (let i = 0; i < d.length; i += 4) { d[i] = 40; d[i + 1] = 34; d[i + 2] = 30; d[i + 3] = 180; } }
   const t = new THREE.Data3DTexture(d, nx, ny, nz); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
-  U.uVol.value = t; U.uVolMin.value.fromArray(VOL.min); U.uVolSize.value.set(nx * VOL.step, ny * VOL.step, nz * VOL.step);
+  return () => { U.uVol.value = t; U.uVolMin.value.fromArray(VOL.min); U.uVolSize.value.set(nx * VOL.step, ny * VOL.step, nz * VOL.step); };
+}
+
+// Turns a described place into meshes: merged surfaces, neon, bulbs and leaves.
+export function dress(scene, arena, M, W) {
+  for (const [n, list] of Object.entries(arena.parts)) {
+    const rm = n === 'paint' || n === 'cloth' || n === 'frond', g = merge(list, rm ? { color: 3, aRM: 4 } : n === 'screen' ? { aSeed: 1 } : {}); const m = new THREE.Mesh(g, M[n]); m.name = n; m.castShadow = !['floor', 'floorDry', 'ice', 'glass', 'screen', 'mosaic', 'carpet'].includes(n); m.receiveShadow = true; if (n === 'glass') m.renderOrder = 5; if (n === 'pebbleD' || n === 'carpet' || n === 'floor' || n === 'floorDry' || n === 'ice') m.layers.set(1); m.matrixAutoUpdate = false; scene.add(m); list.length = 0;
+  }
+  // neon
+  for (const s of arena.signs) { const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: signTexture(s), transparent: true, side: THREE.DoubleSide, depthWrite: false, color: new THREE.Color(4, 4, 4) })); m.position.fromArray(s.p); m.rotation.y = s.ry; m.renderOrder = 6; scene.add(m); if (s.main) W.mainSign = m; }
+  // bulbs
+  { const b = arena.bulbs, g = new THREE.InstancedBufferGeometry(); const sp = new THREE.IcosahedronGeometry(1, 1); g.setAttribute('position', sp.attributes.position); const a = new Float32Array(b.length * 4), c = new Float32Array(b.length * 4), k = new THREE.Color(); b.forEach(([x, y, z, s, col, ph], i) => { a.set([x, y, z, s], i * 4); k.set(col); c.set([k.r, k.g, k.b, ph], i * 4); }); g.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = b.length;
+    W.bulbMat = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uParty: { value: 0 } }, vertexShader: 'attribute vec4 aP,aC; varying vec3 vC; uniform float uTime,uParty; void main(){ float k=aC.w<-.5?1.:mix(.22+1.0*smoothstep(-.1,.7,sin(aC.w*6.2832-uTime*5.)),.3+1.4*step(0.,sin(uTime*26.+aC.w*12.)),uParty); vC=aC.rgb*k*7.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position*aP.w+aP.xyz,1.); }', fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }' }); const m = new THREE.Mesh(g, W.bulbMat); m.frustumCulled = false; scene.add(m); }
+  // leaves
+  { const L = arena.leaves, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -0.42, 0.75, 0.10, 0, 0.8, -0.05, 0.42, 0.75, 0.10, 0, 1.6, 0.12], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, -0.1, 1, -0.5, 0, 0.85, 0, 0, 1, 0.5, 0, 0.85, 0, 0.3, 0.95], 3)); g.setIndex([0, 2, 1, 0, 3, 2, 1, 2, 4, 2, 3, 4]); const m = new THREE.InstancedMesh(g, lit(new THREE.MeshStandardMaterial({ roughness: 0.42, side: THREE.DoubleSide }), { key: 'I', femis: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.14,.12,.03);' }), Math.max(1, L.length)), R = rng(5), o = new THREE.Object3D(), k = new THREE.Color();
+    L.forEach(([x, y, z, nx, ny, nz, s, h], i) => { o.position.set(x, y, z); o.lookAt(x + nx, y + ny, z + nz); o.rotateZ(R() * 6.28); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, k.setHSL(0.24 + h * 0.09, 0.42, 0.10 + h * 0.13)); }); m.receiveShadow = true; m.layers.set(1); m.frustumCulled = false; if (L.length) scene.add(m); W.leaves = m; }
 }
 
 const N2 = 'float hh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); } float vnn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+1.),f.x),f.y); }';
 
 export async function buildWorld(pipe, q, step = async () => {}) {
   const r = pipe.r, scene = new THREE.Scene(), W = { scene, spin: [0, 0, 0], reelV: [0, 0, 0], leverA: 0 }; const T = W.tex = bakeTextures(r, q.tex); await step(0.2, 'Polishing the marble');
-  const arena = W.arena = buildArena(); await step(0.45, 'Stacking the chips'); decodeVolume();
+  const arena = W.arena = buildArena(); await step(0.45, 'Stacking the chips'); const useVol = decodeVolume(LIGHT, VOL); useVol();
   const sky = bakeSky(r, SUN, 1024); scene.add(sky.dome); const pm = new THREE.PMREMGenerator(r); scene.environment = pm.fromEquirectangular(sky.texture).texture; pipe.lightU.tSky.value = sky.texture;
 
   const sun = W.sun = pipe.sun = new THREE.DirectionalLight(sky.sunColor, SUN_E * sky.sunLevel); sun.position.copy(SUN).multiplyScalar(90); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); Object.assign(sun.shadow.camera, { left: -43, right: 43, top: 26, bottom: -26, near: 30, far: 150 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = 2.2; sun.layers.enableAll(); scene.add(sun, sun.target);
@@ -56,7 +71,8 @@ export async function buildWorld(pipe, q, step = async () => {}) {
   const disp = (n, l) => std(n, { displacementMap: T[n].height, displacementScale: T[n].amp }, l);
   const M = W.mat = {
     floor: std('floor', {}, { planar: true, key: 'F', fdecl: N2, fcolor: 'float wt=smoothstep(.52,.74,vnn(vWP.xz*.21)*.62+vnn(vWP.xz*.83+7.)*.38)*smoothstep(-13.9,-13.2,vWP.z); diffuseColor.rgb*=1.-.32*wt;', frough: 'roughnessFactor=mix(roughnessFactor+.05,.025,wt);' }),
-    terrazzo: std('terrazzo'), limestone: std('limestone'), brass: std('brass'), gunmetal: std('gunmetal'), walnut: std('walnut'), felt: std('felt'), carpet: std('carpet'), plaster: std('plaster'), leather: std('leather', { displacementScale: 0 }),
+    floorDry: std('floor', {}, { planar: true, key: 'D' }), ice: lit(new THREE.MeshStandardMaterial({ color: '#a9d4e6', roughness: 0.1, metalness: 0 }), { planar: true, key: 'N', fdecl: N2, fcolor: 'float ic=vnn(vWP.xz*1.7)*.5+vnn(vWP.xz*5.3)*.3+vnn(vWP.xz*17.)*.2; float cr=smoothstep(.035,.0,abs(vnn(vWP.xz*1.25+3.)-.5))*.5+smoothstep(.03,.0,abs(vnn(vWP.xz*2.9+9.)-.5))*.3; diffuseColor.rgb*=.62+.5*ic; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.98,1.),cr);', frough: 'roughnessFactor=mix(.06,.42,cr+smoothstep(.55,.8,ic)*.5);', femis: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.05,.10,.14);' }),
+    terrazzo: std('terrazzo'), limestone: std('limestone'), brass: std('brass'), gold: std('brass', { normalScale: new THREE.Vector2(0.3, 0.3) }, { key: 'G', fcolor: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,.67,.30),.86);', frough: 'roughnessFactor=mix(roughnessFactor,.2,.75);' }), gunmetal: std('gunmetal'), walnut: std('walnut'), felt: std('felt'), carpet: std('carpet'), plaster: std('plaster'), emerald: std('plaster', { color: '#1f6a53' }), leather: std('leather', { displacementScale: 0 }),
     reliefD: disp('relief'), leatherD: disp('leather'), pebbleD: disp('pebble'),
     paint: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), { rm: true }),
     cloth: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide, normalMap: T.weave.normal, normalScale: new THREE.Vector2(0.6, 0.6) }), { rm: true, key: 'C', femis: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.10,.055,.025);' }),
@@ -73,20 +89,10 @@ export async function buildWorld(pipe, q, step = async () => {}) {
         else { float b=step(.80,u.y); float bar=step(.86,u.y)*step(u.y,.93)*step(.1,u.x)*step(u.x,.9); c+=tint*b*.35+tint*bar*(.6+.4*sin(u.x*44.-uTime*7.)); float d=step(.08,u.y)*step(u.y,.18)*step(.1,fract(u.x*14.))*step(.12,u.x)*step(u.x,.12+.25+.5*h(n)); c+=vec3(1.,.72,.3)*d*.7; }
         float e=smoothstep(0.,.03,min(min(u.x,1.-u.x),min(u.y,1.-u.y))); gl_FragColor=vec4(c*1.5*e,1.); }` });
   await step(0.6, 'Wiring the slot machines');
-  for (const [n, list] of Object.entries(arena.parts)) {
-    const rm = n === 'paint' || n === 'cloth' || n === 'frond', g = merge(list, rm ? { color: 3, aRM: 4 } : n === 'screen' ? { aSeed: 1 } : {}); const m = new THREE.Mesh(g, M[n]); m.name = n; m.castShadow = !['floor', 'glass', 'screen', 'mosaic', 'carpet'].includes(n); m.receiveShadow = true; if (n === 'glass') m.renderOrder = 5; if (n === 'pebbleD' || n === 'carpet' || n === 'floor') m.layers.set(1); m.matrixAutoUpdate = false; scene.add(m); list.length = 0;
-  }
+  dress(scene, arena, M, W);
   // water
   const water = new THREE.Mesh(new THREE.PlaneGeometry(POOL.x1 - POOL.x0, POOL.z1 - POOL.z0).rotateX(-Math.PI / 2), lit(new THREE.MeshStandardMaterial({ color: '#04383c', roughness: 0.02, metalness: 0, transparent: true, opacity: 0.5 }), { planar: true, key: 'W', fdecl: N2, fnormal: 'vec2 wp=vWP.xz; vec2 g=vec2(0.); for(int i=0;i<4;i++){ float a=float(i)*2.1+.4,fq=2.2+float(i)*2.7; vec2 d=vec2(cos(a),sin(a)); g+=d*cos(dot(wp,d)*fq+uTime*(1.1+float(i)*.5)+vnn(wp*1.3+a)*3.)*(.05/(1.+float(i)*.35)); } normal=normalize((viewMatrix*vec4(normalize(vec3(-g.x,1.,-g.y)),0.)).xyz);', fopaque: 'float fr=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.); gl_FragColor.a=mix(.34,.96,fr);' }));
   water.position.set(0, POOL.y, (POOL.z0 + POOL.z1) / 2); water.receiveShadow = true; water.renderOrder = 4; water.layers.set(1); scene.add(water);
-  // neon
-  for (const s of arena.signs) { const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: signTexture(s), transparent: true, side: THREE.DoubleSide, depthWrite: false, color: new THREE.Color(4, 4, 4) })); m.position.fromArray(s.p); m.rotation.y = s.ry; m.renderOrder = 6; scene.add(m); if (s.main) W.mainSign = m; }
-  // bulbs
-  { const b = arena.bulbs, g = new THREE.InstancedBufferGeometry(); const sp = new THREE.IcosahedronGeometry(1, 1); g.setAttribute('position', sp.attributes.position); const a = new Float32Array(b.length * 4), c = new Float32Array(b.length * 4), k = new THREE.Color(); b.forEach(([x, y, z, s, col, ph], i) => { a.set([x, y, z, s], i * 4); k.set(col); c.set([k.r, k.g, k.b, ph], i * 4); }); g.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = b.length;
-    W.bulbMat = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uParty: { value: 0 } }, vertexShader: 'attribute vec4 aP,aC; varying vec3 vC; uniform float uTime,uParty; void main(){ float k=aC.w<-.5?1.:mix(.22+1.0*smoothstep(-.1,.7,sin(aC.w*6.2832-uTime*5.)),.3+1.4*step(0.,sin(uTime*26.+aC.w*12.)),uParty); vC=aC.rgb*k*7.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position*aP.w+aP.xyz,1.); }', fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }' }); const m = new THREE.Mesh(g, W.bulbMat); m.frustumCulled = false; scene.add(m); }
-  // leaves
-  { const L = arena.leaves, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -0.42, 0.75, 0.10, 0, 0.8, -0.05, 0.42, 0.75, 0.10, 0, 1.6, 0.12], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, -0.1, 1, -0.5, 0, 0.85, 0, 0, 1, 0.5, 0, 0.85, 0, 0.3, 0.95], 3)); g.setIndex([0, 2, 1, 0, 3, 2, 1, 2, 4, 2, 3, 4]); const m = new THREE.InstancedMesh(g, lit(new THREE.MeshStandardMaterial({ roughness: 0.42, side: THREE.DoubleSide }), { key: 'I', femis: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.14,.12,.03);' }), L.length), R = rng(5), o = new THREE.Object3D(), k = new THREE.Color();
-    L.forEach(([x, y, z, nx, ny, nz, s, h], i) => { o.position.set(x, y, z); o.lookAt(x + nx, y + ny, z + nz); o.rotateZ(R() * 6.28); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, k.setHSL(0.24 + h * 0.09, 0.42, 0.10 + h * 0.13)); }); m.receiveShadow = true; m.layers.set(1); m.frustumCulled = false; scene.add(m); W.leaves = m; }
   // the giant reels and their lever
   { const cz = arena.colossus.z, cy = arena.colossus.y; W.reels = [-1.2, 0, 1.2].map((z) => { // the shader wraps the strip the right way up on both faces
       const rot = { value: 0 }, mt = lit(new THREE.MeshStandardMaterial({ roughness: 0.25 }), { key: 'S', uniforms: { uStrip: { value: strip }, uRot: rot, uZ: { value: cz + z } }, fdecl: 'uniform sampler2D uStrip; uniform float uRot,uZ; vec3 reelC;', fcolor: `{ float sd=vWP.x>0.?1.:-1.; float a=atan(vWP.y-${cy.toFixed(3)},abs(vWP.x))/6.2831853; reelC=textureGrad(uStrip,vec2(clamp(.5-sd*(vWP.z-uZ)/1.08,0.,1.),a+uRot),dFdx(vWP.yz)*.12,dFdy(vWP.yz)*.12).rgb; diffuseColor.rgb=reelC; }`, femis: 'totalEmissiveRadiance+=reelC*vec3(1.5,1.2,.82);' });
@@ -99,6 +105,7 @@ export async function buildWorld(pipe, q, step = async () => {}) {
   // image based lighting: photograph the finished arena from the plaza and light everything with it
   W.capture = () => { const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(0.1, 2500, rt); cc.position.set(4.6, 2.6, 6.8); const on = U.uReflOn.value; U.uReflOn.value = 0; cc.update(r, scene); U.uReflOn.value = on; const e = pm.fromCubemap(rt.texture).texture; scene.environment = e; rt.dispose(); return e; };
 
+  const lampsHere = pipe.lamps; W.activate = () => { useVol(); pipe.sun = sun; pipe.fr = 0; pipe.lamps = lampsHere; pipe.lightU.uSun.value.copy(SUN); pipe.lightU.uSunC.value.copy(sky.sunColor).multiplyScalar(SUN_E * sky.sunLevel); pipe.lightU.uSkyC.value.set(0.052, 0.048, 0.062); pipe.lightU.uDens.value = 0.008; pipe.fx.uExp.value = 0.74; };
   W.pull = () => { W.leverT = 1.1; W.reelV = [15, 17, 19]; W.reelStop = [0.9, 1.5, 2.1]; };
   W.update = (dt, t, cam) => {
     if (W.leverT > 0) W.leverT -= dt; W.lever.rotation.x = damp(W.lever.rotation.x, W.leverT > 0.5 ? 1.15 : 0, W.leverT > 0.5 ? 9 : 5, dt);
