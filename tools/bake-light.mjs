@@ -5,15 +5,17 @@ import { writeFileSync } from 'node:fs';
 import { MeshBVH } from 'three-mesh-bvh';
 import { buildArena, colliderGeometry, SUN as SUN0, VOL as VOL0 } from '../src/arena.js';
 import { buildCasino, MOON, CVOL } from '../src/casino-map.js';
+import { buildLobby, LSUN, LVOL } from '../src/lobby-map.js';
 import { sunTransmittance, SUN_E } from '../src/sky.js';
 import { rng } from '../src/util.js';
 
-// node tools/bake-light.mjs [rays] [casino]
-const CAS = process.argv[3] === 'casino', SUN = CAS ? MOON : SUN0, VOL = CAS ? CVOL : VOL0, OUT = CAS ? '../src/casinovol.js' : '../src/lightvol.js';
-const a = CAS ? buildCasino() : buildArena(), surf = a.surf, g = colliderGeometry(a), bvh = new MeshBVH(g, { maxLeafTris: 4 });
+// node tools/bake-light.mjs [rays] [casino|lobby]
+const CAS = process.argv[3] === 'casino', LOB = process.argv[3] === 'lobby', SUN = LOB ? LSUN : CAS ? MOON : SUN0, VOL = LOB ? LVOL : CAS ? CVOL : VOL0, OUT = LOB ? '../src/lobbyvol.js' : CAS ? '../src/casinovol.js' : '../src/lightvol.js';
+const a = LOB ? buildLobby() : CAS ? buildCasino() : buildArena(); if (LOB) { const T = [], S = []; for (let i = 0; i < a.surf.length; i += 3) if (a.surf[i] !== 5) { S.push(a.surf[i], a.surf[i], a.surf[i]); for (let k = 0; k < 9; k++) T.push(a.tri[i * 3 + k]); } a.tri = T; a.surf = S; } // daylight passes through the stained glass
+const surf = a.surf, g = colliderGeometry(a), bvh = new MeshBVH(g, { maxLeafTris: 4 });
 const ALB = { stone: [0.52, 0.45, 0.36], carpet: [0.12, 0.03, 0.035], wood: [0.18, 0.1, 0.05], metal: [0.3, 0.2, 0.1], soft: [0.18, 0.12, 0.07], glass: [0.3, 0.3, 0.3], card: [0.6, 0.5, 0.4] }, NAMES = ['stone', 'carpet', 'wood', 'metal', 'soft', 'glass', 'card'];
-if (CAS) ALB.soft = [0.05, 0.12, 0.09]; // the hall's green walls
-const T = sunTransmittance(SUN), E = CAS ? [1.5, 2.1, 3.2] : T.map((v) => v * SUN_E), SKY = CAS ? [0.10, 0.15, 0.26] : [1.5, 1.35, 1.6], K = 24, LAMP = 5.2;
+if (CAS) ALB.soft = [0.05, 0.12, 0.09]; if (LOB) { ALB.soft = [0.15, 0.035, 0.04]; ALB.stone = [0.26, 0.18, 0.13]; } // painted walls
+const T = sunTransmittance(SUN), E = LOB ? [17, 10.5, 5.6] : CAS ? [1.5, 2.1, 3.2] : T.map((v) => v * SUN_E), SKY = LOB ? [2.4, 1.6, 1.2] : CAS ? [0.10, 0.15, 0.26] : [1.5, 1.35, 1.6], K = 24, LAMP = 5.2;
 const [nx, ny, nz] = VOL.n, N = nx * ny * nz, RAYS = +process.argv[2] || 128, ray = new THREE.Ray(), p = new THREE.Vector3(), q = new THREE.Vector3();
 const dirs = Array.from({ length: RAYS }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / RAYS, r = Math.sqrt(1 - y * y), t = i * 2.399963; return new THREE.Vector3(Math.cos(t) * r, y, Math.sin(t) * r); });
 const lamps = a.lamps.map((l) => ({ p: new THREE.Vector3(...l.p), c: new THREE.Color(l.color).toArray().map((v) => v * l.k * LAMP) }));

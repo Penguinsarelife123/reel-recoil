@@ -15,7 +15,7 @@ export const TEAM = [{ name: 'Emerald', hex: '#17a679', deep: '#0b4f3d', neon: '
 export const VOL = { min: [-36, -1, -27], n: [72, 12, 54], step: 1 };
 
 export class Builder {
-  constructor() { this.parts = {}; this.tri = []; this.surf = []; this.lamps = []; this.signs = []; this.bulbs = []; this.leaves = []; this.spots = []; this.M = new THREE.Matrix4(); this.r = rng(77); }
+  constructor() { this.parts = {}; this.tri = []; this.surf = []; this.lamps = []; this.signs = []; this.bulbs = []; this.leaves = []; this.spots = []; this.foot = []; this.M = new THREE.Matrix4(); this.r = rng(77); }
   at(x, y, z, ry, fn) { const o = this.M; this.M = o.clone().multiply(M4(x, y, z, ry)); fn(); this.M = o; }
   put(mat, g, m, o = {}) {
     if (m) g.applyMatrix4(m); g.applyMatrix4(this.M); const t = TILE[mat.replace(/D$/, '')] || 1;
@@ -26,8 +26,10 @@ export class Builder {
   }
   paint(g, m, color, rough = 0.45, metal = 0, glow = 0) { return this.put('paint', g, m, { color, rm: [rough, metal, glow, 0] }); }
   tris(g, m, surf) { g = g.index ? g.toNonIndexed() : g; if (m) g.applyMatrix4(m); g.applyMatrix4(this.M); const p = g.attributes.position.array, s = SURF.indexOf(surf); for (let i = 0; i < p.length; i++) this.tri.push(p[i]); for (let i = 0; i < p.length / 3; i++) this.surf.push(s); }
-  solid(w, h, d, x = 0, y = 0, z = 0, ry = 0, surf = 'stone') { this.tris(new THREE.BoxGeometry(w, h, d), M4(x, y + h / 2, z, ry), surf); }
-  post(r, h, x = 0, y = 0, z = 0, surf = 'stone', n = 12) { this.tris(new THREE.CylinderGeometry(r, r, h, n), M4(x, y + h / 2, z), surf); }
+  solid(w, h, d, x = 0, y = 0, z = 0, ry = 0, surf = 'stone') { this.tris(new THREE.BoxGeometry(w, h, d), M4(x, y + h / 2, z, ry), surf); this.print(h, M4(x, y, z, ry), [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]); }
+  // Outline at chest height, for the minimap of indoor places.
+  print(h, m, pts) { m.premultiply(this.M); const y = m.elements[13]; if (y < 1 && y + h > 1) this.foot.push(pts.map(([a, c]) => { const p = new THREE.Vector3(a, 0, c).applyMatrix4(m); return [p.x, p.z]; })); }
+  post(r, h, x = 0, y = 0, z = 0, surf = 'stone', n = 12) { this.tris(new THREE.CylinderGeometry(r, r, h, n), M4(x, y + h / 2, z), surf); this.print(h, M4(x, y, z), Array.from({ length: 12 }, (_, i) => [Math.cos(i * PI / 6) * r, Math.sin(i * PI / 6) * r])); }
   ramp(w, len, h, x, y, z, ry, surf = 'stone') { // climbs h metres along local +z
     const a = w / 2, v = [[-a, 0, 0], [a, 0, 0], [-a, 0, len], [a, 0, len], [-a, h, len], [a, h, len]], f = [[0, 5, 1], [0, 4, 5], [2, 3, 5], [2, 5, 4], [0, 1, 3], [0, 3, 2], [0, 2, 4], [1, 5, 3]];
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(f.flat().flatMap((i) => v[i]), 3)); this.tris(g, M4(x, y, z, ry), surf);
@@ -74,9 +76,9 @@ function cabinet(b, x, z, ry, seed) { // one slot machine, 0.8 m wide, front tow
     if (seed > 0.5) { b.put('brass', cyl(0.014, 0.42, 8, 0.004), M4(0.42, 0.98, 0.02, 0, 0.25)); b.paint(new THREE.SphereGeometry(0.045, 12, 8), M4(0.42, 1.42, 0.13), '#b3142b', 0.12); }
   });
 }
-function cabinetRow(b, x, z, n) { for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 0.8; cabinet(b, x + 0.38, z + o, H, b.r()); cabinet(b, x - 0.38, z + o, -H, b.r()); } b.solid(1.5, 1.98, n * 0.8, x, 0, z, 0, 'metal'); }
+export function cabinetRow(b, x, z, n) { for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 0.8; cabinet(b, x + 0.38, z + o, H, b.r()); cabinet(b, x - 0.38, z + o, -H, b.r()); } b.solid(1.5, 1.98, n * 0.8, x, 0, z, 0, 'metal'); }
 
-function rouletteTable(b, x, z, ry) {
+export function rouletteTable(b, x, z, ry) {
   b.at(x, 0, z, ry, () => {
     b.put('felt', chamferBox(1.36, 0.03, 3.1, 0.01), M4(0, 0.925, 0)); b.put('walnut', chamferBox(1.5, 0.12, 3.26, 0.03), M4(0, 0.85, 0));
     for (const s of [-1, 1]) { b.put('leather', chamferBox(0.13, 0.12, 3.3, 0.045), M4(s * 0.72, 0.93, 0)); b.put('leather', chamferBox(1.3, 0.12, 0.13, 0.045), M4(0, 0.93, s * 1.6)); b.at(0, 0, s * 1.0, 0, () => { b.put('walnut', lathe([[0.42, 0], [0.42, 0.06], [0.2, 0.14], [0.16, 0.5], [0.26, 0.72], [0.4, 0.8]], 24, { flute: 12, depth: 0.08 }), null, { uv: 'm' }); b.put('brass', cyl(0.45, 0.05, 24, 0.015)); }); }
@@ -93,7 +95,7 @@ export function blackjackTable(b, x, z, ry) {
     b.solid(2.6, 1.0, 1.25, 0, 0, 0.55, 0, 'wood');
   });
 }
-function giantCard(b, x, z, ry, id, id2) { // monolith-sized playing card
+export function giantCard(b, x, z, ry, id, id2) { // monolith-sized playing card
   b.at(x, 0, z, ry, () => {
     b.paint(chamferBox(2.6, 4.1, 0.2, 0.05), M4(0, 2.3, 0), IV, 0.28); b.put('brass', chamferBox(3.0, 0.26, 0.9, 0.05), M4(0, 0.13, 0)); b.put('terrazzo', chamferBox(3.3, 0.1, 1.2, 0.03), M4(0, 0.05, 0));
     for (const [s, c] of [[1, id], [-1, id2]]) { const g = panel(2.46, 3.96, 4); const uv = g.attributes.uv.array; for (let i = 0; i < uv.length; i += 2) { uv[i] = (uv[i] / 2.46 + c) / 6; uv[i + 1] /= 3.96; } b.put('cards', g, M4(0, 0.32, s * 0.102, s > 0 ? 0 : PI), { uv: 'keep' }); }
@@ -140,8 +142,8 @@ export function booth(b, x, z, ry, w = 3.2) { // tufted leather sofa; the back i
     b.solid(w, 1.2, 0.26, 0, 0, -0.42, 0, 'soft'); b.solid(w, 0.52, 0.8, 0, 0, 0.1, 0, 'soft');
   });
 }
-export function bar(b, x, z, s) {
-  const T = TEAM[s < 0 ? 0 : 1];
+export function bar(b, x, z, s, name = s < 0 ? 'HIGH TIDE' : 'LAST CALL', neon) {
+  const T = neon ? { neon } : TEAM[s < 0 ? 0 : 1];
   b.at(x, 0, z, 0, () => {
     const W = 5.4, D = 3.4, wall = (w, px, pz, ry) => b.at(px, 0, pz, ry, () => {
       b.put('walnut', chamferBox(w, 0.98, 0.3, 0.02), M4(0, 0.55, 0)); b.put('gunmetal', chamferBox(w, 0.1, 0.24, 0.01), M4(0, 0.05, 0)); b.put('terrazzo', chamferBox(w + 0.24, 0.07, 0.62, 0.025), M4(0, 1.075, 0)); b.put('brass', chamferBox(w + 0.26, 0.03, 0.64, 0.01), M4(0, 1.03, 0));
@@ -152,7 +154,7 @@ export function bar(b, x, z, s) {
     b.put('walnut', chamferBox(W + 0.9, 0.26, D + 0.9, 0.05), M4(0, 3.18, 0)); b.put('brass', chamferBox(W + 0.98, 0.07, D + 0.98, 0.02), M4(0, 3.1, 0)); b.paint(chamferBox(W + 0.3, 0.05, D + 0.3, 0.02), M4(0, 3.045, 0), '#ffd79a', 0.6, 0, 1.0); b.solid(W + 0.9, 0.32, D + 0.9, 0, 3.02, 0, 0, 'wood');
     b.put('walnut', chamferBox(2.0, 2.9, 0.5, 0.03), M4(0, 1.5, 0)); b.solid(2.0, 3.0, 0.56, 0, 0, 0, 0, 'wood');
     for (const f of [-1, 1]) for (let k = 0; k < 3; k++) { const y = 1.12 + k * 0.52; b.paint(chamferBox(1.86, 0.44, 0.02, 0.005), M4(0, y + 0.27, f * 0.246), '#ffb561', 0.5, 0, 0.9); b.put('brass', chamferBox(1.94, 0.03, 0.2, 0.008), M4(0, y, f * 0.33)); for (let i = 0; i < 12; i++) { const c = ['#2c5b3a', '#7a2f14', '#c98b2b', '#e8dcc0', '#5b1022', '#1f4c66'][(b.r() * 6) | 0], hh = 0.26 + b.r() * 0.1; b.paint(lathe([[0, 0], [0.036, 0], [0.038, 0.02], [0.038, hh * 0.58], [0.014, hh * 0.76], [0.013, hh], [0, hh]], 9), M4(-0.84 + i * 0.152, y + 0.016, f * 0.34), c, 0.08, 0, 0.12); } }
-    b.sign(s < 0 ? 'HIGH TIDE' : 'LAST CALL', 3.6, 0.82, 0, 3.78, -D / 2 - 0.35, PI, { color: T.neon }); b.sign(s < 0 ? 'HIGH TIDE' : 'LAST CALL', 3.6, 0.82, 0, 3.78, D / 2 + 0.35, 0, { color: T.neon });
+    b.sign(name, 3.6, 0.82, 0, 3.78, -D / 2 - 0.35, PI, { color: T.neon }); b.sign(name, 3.6, 0.82, 0, 3.78, D / 2 + 0.35, 0, { color: T.neon });
     for (const px of [-1.9, 1.9]) for (const f of [-1, 1]) b.put('gunmetal', chamferBox(0.05, 0.62, 0.05, 0.01), M4(px * 0.85, 3.5, f * (D / 2 + 0.3))); b.lamp(0, 2.7, -1.1, '#ffb866', 2.2, 0.8); b.lamp(0, 2.7, 1.1, '#ffb866', 2.2, 0.8); b.lamp(0, 3.8, -2.6, T.neon, 1.7, 1); b.lamp(0, 3.8, 2.6, T.neon, 1.2, 1);
     for (let i = 0; i < 5; i++) b.at(-2.0 + i * 1.0, 0, -D / 2 - 0.62, 0, () => { b.put('brass', lathe([[0, 0], [0.17, 0], [0.17, 0.02], [0.03, 0.05], [0.025, 0.66], [0.1, 0.7]], 14), null, { uv: 'm' }); b.put('leather', cyl(0.18, 0.1, 18, 0.035), M4(0, 0.68, 0)); });
   });
@@ -277,7 +279,7 @@ export function buildArena() {
   for (const [x, y, z] of [[-27.5, 0, 0], [27.5, 0, 0], [-30.6, 0, 22.4], [30.6, 0, 22.4], [-26, 0, -18.2], [26, 0, -18.2], [-10.3, 0, -16.2], [10.3, 0, -16.2], [0, 0, 22.6], [0, DECK, -23.2]]) ffa.push({ x, y, z, yaw: Math.atan2(x, z) });
   const pickups = [{ kind: 'martini', x: -17.6, y: 0, z: 20.6 }, { kind: 'martini', x: 17.6, y: 0, z: 20.6 }, { kind: 'martini', x: 0, y: DECK, z: -22.6 }, { kind: 'token', x: 0, y: 0.1, z: 17.2 }, { kind: 'token', x: -10.2, y: 0, z: -22.6 }, { kind: 'token', x: 10.2, y: 0, z: -22.6 }];
   const poi = [[0, 0, 5.4], [0, 0, -9.4], [-12.2, 0, -7], [12.2, 0, -7], [-17, 0, -3.6], [17, 0, -3.6], [-17, 0, 7.8], [17, 0, 7.8], [-10.4, 0, -21], [10.4, 0, -21], [-15.6, 0, -16.8], [15.6, 0, -16.8], [0, DECK, -15.2], [-10, DECK, -17], [10, DECK, -17], [-16.8, DECK, -15.4], [16.8, DECK, -15.4], [-20, DECK, -23], [20, DECK, -23], [-22.6, 0, 12], [22.6, 0, 12], [-13.4, 0, 15.4], [13.4, 0, 15.4], [0, 0, 12.4], [-9.8, 0, 22], [9.8, 0, 22], [-25.4, 0, -8], [25.4, 0, -8], [-24, 0, -16.4], [24, 0, -16.4], [-22, 0, 17], [22, 0, 17]];
-  return { ...b, colossus: { x: 0, y: 0.52 + 3.75, z: -1.6 }, spawns, ffa, pickups, poi };
+  return { ...b, name: 'Rooftop', pool: POOL, podium: [0, 0, 8.3], home: [0, 0, 6], colossus: { x: 0, y: 0.52 + 3.75, z: -1.6 }, spawns, ffa, pickups, poi };
 }
 
 export function colliderGeometry(a) {

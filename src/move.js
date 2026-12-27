@@ -1,5 +1,4 @@
 // Movement shared by players and bots: run, sprint, slide, lean, wall jump, ledge climb, stamina.
-import { POOL } from './arena.js';
 import { V, clamp, damp } from './util.js';
 
 export const SIZE = { r: 0.34, step: 0.42, stand: 1.8, crouch: 1.16, slide: 0.92, eye: 1.64 };
@@ -24,7 +23,7 @@ export function move(e, i, dt, phys, speedK = 1, on = () => {}) {
   if (m.slideT > 0) { m.slideT -= dt; if (!i.crouch || sp < 3 || (!m.ground && m.airT > 0.25)) m.slideT = 0; } const sliding = m.slideT > 0; m.slide = damp(m.slide, sliding ? 1 : 0, 16, dt);
   const low = i.crouch || sliding || m.forceLow, tall = low ? 0 : phys.hits(p, SIZE.r * 0.8, SIZE.step + SIZE.r, SIZE.stand - SIZE.r * 0.8) ? 1 : 0; if (m.forceLow && !phys.hits(p, SIZE.r * 0.8, SIZE.step + SIZE.r, SIZE.stand - SIZE.r * 0.8)) m.forceLow = false; m.crouch = damp(m.crouch, low || tall ? 1 : 0, 14, dt);
   // speed
-  m.wet = p.y < POOL.y - 0.1 && p.x > POOL.x0 && p.x < POOL.x1 && p.z > POOL.z0 && p.z < POOL.z1; let top = (canRun ? 7.4 : m.crouch > 0.5 ? 2.7 : 4.9) * speedK; if (i.ads) top *= 0.66; if (m.wet) top *= 0.7; if (Math.abs(m.lean) > 0.3) top *= 0.75;
+  { const q = phys.pool; m.wet = !!q && p.y < q.y - 0.1 && p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1; } let top = (canRun ? 7.4 : m.crouch > 0.5 ? 2.7 : 4.9) * speedK; if (i.ads) top *= 0.66; if (m.wet) top *= 0.7; if (Math.abs(m.lean) > 0.3) top *= 0.75;
   if (m.ground) { const fr = sliding ? 1.15 : 10.5, drop = Math.max(sp, sliding ? 0 : 2) * fr * dt, k = sp > 0 ? Math.max(0, sp - drop) / sp : 0; v.x *= k; v.z *= k; if (!sliding) { const cur = v.x * W.x + v.z * W.z, add = top * wish - cur; if (add > 0) { const a = Math.min(add, 78 * dt * wish); v.x += W.x * a; v.z += W.z * a; } } }
   else { const cur = v.x * W.x + v.z * W.z, add = Math.min(top, 2.4) * wish - cur; if (add > 0) { const a = Math.min(add, 46 * dt); v.x += W.x * a; v.z += W.z * a; } }
   // jump, wall jump, ledge climb

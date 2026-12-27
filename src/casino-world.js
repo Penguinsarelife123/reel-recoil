@@ -1,16 +1,17 @@
 // Builds the casino hall for the browser, with every reel, wheel, card and penguin that moves.
 import * as THREE from 'three';
-import { buildCasino, HALL, MOON, CVOL, TRACK, REEL, FELT } from './casino-map.js';
-import { dress, decodeVolume, tex, C } from './world.js';
-import { lit, U } from './pipeline.js';
+import { buildCasino, MOON, CVOL, TRACK, REEL, FELT } from './casino-map.js';
+import { tex, C } from './world.js';
+import { indoors } from './indoors.js';
+import { lit } from './pipeline.js';
 import { merge, chamferBox, cyl, lathe, M4, paint, boxUV } from './geo.js';
 import { drawSymbol } from './symbols.js';
 import { chipGeo } from './arena.js';
 import { Penguin } from './penguin.js';
 import { Cards } from './cards.js';
 import { Effects } from './fx.js';
-import { RING, colour, PRIZES, WEDGES, RACERS, ROULETTE_KEYS } from './casino-games.js';
-import { V, damp, clamp, rng } from './util.js';
+import { RING, colour, PRIZES, WEDGES, RACERS } from './casino-games.js';
+import { damp, clamp, rng } from './util.js';
 import LIGHT from './casinovol.js';
 
 const { PI, sin, cos } = Math, NUM = { red: '#a3182b', black: '#101214', green: '#0c7d4a' };
@@ -20,7 +21,7 @@ function feltTexture() {
   const w = 1680, h = 840, [c, x] = C(w, h), cw = w / 14, rh = h * 0.2; x.fillStyle = '#0a4a30'; x.fillRect(0, 0, w, h); x.strokeStyle = '#efe3c6'; x.lineWidth = 5; x.textAlign = 'center'; x.textBaseline = 'middle'; const cell = (u, v, a, b, t, col, sz = 62) => { if (col) { x.fillStyle = col; x.fillRect(u + 3, v + 3, a - 6, b - 6); } x.strokeRect(u, v, a, b); x.fillStyle = '#f5eedd'; x.font = `700 ${sz}px "Barlow Condensed", sans-serif`; x.fillText(t, u + a / 2, v + b / 2 + 3); };
   cell(3, 3, cw - 3, rh * 3 - 3, '0', NUM.green, 78); for (let n = 1; n <= 36; n++) cell(cw * (1 + Math.floor((n - 1) / 3)), (2 - ((n - 1) % 3)) * rh, cw, rh, String(n), NUM[colour(n)]); for (let i = 0; i < 3; i++) cell(cw * 13, (2 - i) * rh, cw - 3, rh, '2 : 1', null, 40); ['1st 12', '2nd 12', '3rd 12'].forEach((t, i) => cell(cw * (1 + i * 4), rh * 3, cw * 4, rh, t, null, 58)); ['1 to 18', 'Even', '', '', 'Odd', '19 to 36'].forEach((t, i) => cell(cw * (1 + i * 2), rh * 4, cw * 2, rh - 3, t, i === 2 ? NUM.red : i === 3 ? NUM.black : null, 52)); return tex(c);
 }
-function wheelTexture() { // roulette pockets with their numbers
+export function wheelTexture() { // roulette pockets with their numbers
   const [c, x] = C(1024, 1024); x.translate(512, 512); RING.forEach((n, i) => { const a = (i / 37) * PI * 2 - PI / 2, d = PI / 37; x.fillStyle = NUM[colour(n)]; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 508, a - d, a + d); x.fill(); x.save(); x.rotate(a + PI / 2); x.fillStyle = '#f5eedd'; x.font = '700 58px "Barlow Condensed", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 0, -462); x.restore(); }); x.strokeStyle = '#d9a441'; x.lineWidth = 5; for (let i = 0; i < 37; i++) { const a = ((i + 0.5) / 37) * PI * 2 - PI / 2; x.beginPath(); x.moveTo(cos(a) * 255, sin(a) * 255); x.lineTo(cos(a) * 508, sin(a) * 508); x.stroke(); } x.lineWidth = 9; for (const r of [255, 412, 506]) { x.beginPath(); x.arc(0, 0, r, 0, 7); x.stroke(); } x.fillStyle = '#3a1c0c'; x.beginPath(); x.arc(0, 0, 250, 0, 7); x.fill(); return tex(c);
 }
 function moneyTexture() {
@@ -30,13 +31,8 @@ function moneyTexture() {
 function blackjackPrint() { const [c, x] = C(1024, 512); x.textAlign = 'center'; x.fillStyle = 'rgba(240,226,190,.92)'; const arc = (t, r, sz, cy = -520) => { x.font = `${sz}px Limelight, serif`; const w = [...t].map((k) => x.measureText(k).width + sz * 0.06), tot = w.reduce((a, b) => a + b, 0); let a = -tot / r / 2; [...t].forEach((k, i) => { a += w[i] / r / 2; x.save(); x.translate(512 + sin(a) * r * 1, cy + cos(a) * r); x.rotate(-a); x.fillText(k, 0, 0); x.restore(); a += w[i] / r / 2; }); }; arc('BLACKJACK PAYS 3 TO 2', 800, 58); arc('Dealer stands on 17', 858, 34); return tex(c); }
 
 export function buildCasinoWorld(pipe, W, q) {
-  const r = pipe.r, scene = new THREE.Scene(), M = W.mat, a = buildCasino(), K = { scene, mat: M, arena: a, tex: W.tex }; dress(scene, a, { ...M, brass: M.gold }, K); const useVol = decodeVolume(LIGHT, CVOL), dummy = new THREE.Object3D(); void dummy;
-  // moonlight through the skylight, and the night sky behind it
-  const moon = K.sun = new THREE.DirectionalLight('#a9c8ff', 3.6); moon.position.copy(MOON).multiplyScalar(60); moon.castShadow = true; moon.shadow.mapSize.set(Math.min(2048, q.shadow), Math.min(2048, q.shadow)); Object.assign(moon.shadow.camera, { left: -33, right: 33, top: 31, bottom: -31, near: 15, far: 105 }); moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.04; moon.shadow.radius = 2.4; moon.layers.enableAll(); scene.add(moon, moon.target);
+  const a = buildCasino(), M = W.mat, K = indoors(pipe, W, q, a, LIGHT, CVOL, { dir: MOON, color: '#a9c8ff', power: 3.6, beam: [2.6, 3.4, 5.2], haze: [0.016, 0.013, 0.012, 0.02], exposure: 0.9, box: [33, 31], eye: [0, 2.6, 6.2] }), scene = K.scene, dummy = new THREE.Object3D(); // moonlight through the skylight
   const night = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { m: { value: MOON } }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position*200.,1.); gl_Position=p.xyww; }', fragmentShader: 'varying vec3 d; uniform vec3 m; float h(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); } void main(){ vec3 n=normalize(d); vec3 c=mix(vec3(.05,.055,.12),vec3(.008,.014,.045),clamp(n.y,0.,1.)); vec3 g=floor(n*170.); float s=step(.9972,h(g)); c+=s*vec3(1.6,1.7,2.)*step(length(fract(n*170.)-.5),.32); float k=dot(n,m); c+=vec3(9.,9.6,11.)*smoothstep(.9982,.9986,k)+vec3(.35,.45,.8)*pow(max(k,0.),260.); gl_FragColor=vec4(c,1.); }' })); night.frustumCulled = false; night.renderOrder = -10; scene.add(night);
-  const lamps = a.lamps.filter((l) => l.glow > 0).map((l) => ({ p: V(...l.p), c: new THREE.Color(l.color), k: l.k * l.glow }));
-  K.activate = () => { useVol(); pipe.sun = moon; pipe.fr = 0; pipe.lamps = lamps; const L = pipe.lightU; L.uSun.value.copy(MOON); L.uSunC.value.set(2.6, 3.4, 5.2); L.uSkyC.value.set(0.016, 0.013, 0.012); L.uDens.value = 0.02; pipe.fx.uExp.value = 0.9; };
-  K.near = Array.from({ length: q.lights ?? 3 }, () => { const l = new THREE.PointLight(0xffffff, 0, 9, 1.8); l.layers.enableAll(); scene.add(l); return l; }); K.flash = new THREE.PointLight('#ffc27a', 0, 11, 1.6); K.flash.layers.enableAll(); scene.add(K.flash); K.lampV = a.lamps.map((l) => ({ p: V(...l.p), c: new THREE.Color(l.color), k: clamp(l.k / 8, 0.4, 3.4) }));
 
   // slot reels and levers, one instance each so any machine can spin
   { const n = a.reels.length, g = new THREE.CylinderGeometry(REEL.r, REEL.r, REEL.w, 40, 1, true).rotateZ(PI / 2), p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) uv.set([p.getX(i) / REEL.w + 0.5, (i % 41) / 40], i * 2); g.setAttribute('aRV', new THREE.BufferAttribute(uv, 2)); K.rot = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 1); K.hot = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 1); g.setAttribute('aRot', K.rot); g.setAttribute('aHot', K.hot);
@@ -62,12 +58,11 @@ export function buildCasinoWorld(pipe, W, q) {
   K.staff = a.dealers.map((d) => { const p = new Penguin(W, d.s, { blackjack: '#b3142b', roulette: '#b3142b', wheel: '#d9a441', cashier: '#0f6b50', bar: '#101214' }[d.kind], d.kind === 'blackjack' || d.kind === 'cashier' ? ['bow', 'visor'] : d.kind === 'wheel' ? ['bow', 'tophat'] : ['bow']); const m = new THREE.Matrix4().fromArray(d.M).multiply(M4(d.x, d.y || 0, d.z, d.ry)); m.decompose(p.root.position, p.root.quaternion, dummy.scale); scene.add(p.root); p.kind = d.kind; p.mode = 'idle'; p.hold = 0; return p; });
   { const g = K.gold = new Penguin(W, 2.5, '#e2a83e', ['bow', 'tophat'], true); g.root.position.set(...a.statue); g.update(1, 'idle'); g.update(1, 'idle'); scene.add(g.root); }
   K.fx = new Effects(K);
-  K.capture = () => { const pm = new THREE.PMREMGenerator(r), rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(0.1, 300, rt); cc.position.set(0, 2.6, 6.2); const on = U.uReflOn.value; U.uReflOn.value = 0; cc.update(r, scene); scene.environment = pm.fromCubemap(rt.texture).texture; cc.update(r, scene); scene.environment = pm.fromCubemap(rt.texture).texture; U.uReflOn.value = on; rt.dispose(); };
   K.update = (dt, t, cam) => {
-    const p = cam.position; for (const l of K.lampV) l.d = l.p.distanceToSquared(p); const s = [...K.lampV].sort((x, y) => x.d / x.k - y.d / y.k); K.near.forEach((l, i) => { const e = s[i], z = s[K.near.length] || e, f = clamp(1 - (e.d / e.k) / (z.d / z.k + 1e-6)); l.position.copy(e.p); l.color.copy(e.c); l.intensity = 5 * e.k * Math.min(1, f * 3); }); K.flash.intensity = damp(K.flash.intensity, 0, 26, dt);
+    K.lights(dt, cam);
     for (const R of K.roul) { const S = R.spin; if (!S) { R.ro.rotation.y += dt * 0.22; const g = pocketAt(R.rest, R.ro.rotation.y); R.ball.position.set(cos(g) * 0.37, 0.047, -sin(g) * 0.37); continue; } S.t += dt; const T = S.T, u = Math.min(1, S.t / T), rotEnd = S.from + T * 1.15; const at = (v) => S.from + v * T * 1.15 * (1.6 - 0.6 * v); R.ro.rotation.y = at(u); void rotEnd; const end = pocketAt(S.n, at(0.86)), lock = u >= 0.86; let an, rad, y; if (lock) { an = pocketAt(S.n, at(u)); const w = clamp((u - 0.86) / 0.06); rad = 0.37 + 0.012 * sin(w * 9) * (1 - w); y = 0.047 + Math.abs(sin(w * PI * 2)) * 0.02 * (1 - w); } else { const v = 1 - u / 0.86; an = end - v * v * PI * 2 * 9 * 1.0; const drop = clamp((u - 0.62) / 0.24); rad = 0.585 - 0.215 * drop * drop; y = 0.108 - 0.061 * drop * drop + (drop > 0.55 ? Math.abs(sin((drop - 0.55) * 34)) * 0.026 * (1 - drop) * 2 : 0); } R.ball.position.set(cos(an) * rad, y, -sin(an) * rad); if (u >= 1) { R.rest = S.n; R.spin = null; S.done?.(); } }
     if (K.mspin) { const S = K.mspin; S.t += dt; const u = Math.min(1, S.t / S.T), e = 1 - Math.pow(1 - u, 3.1); const z = S.a + (S.b - S.a) * e, pg = Math.floor((z / (PI * 2)) * 40 + 0.5); if (pg !== S.k) { S.k = pg; K.flap.rotation.z = 0.5; K.onPeg?.(); } K.face.rotation.z = z; if (u >= 1) { K.mspin = null; S.done?.(); } } K.flap.rotation.z = damp(K.flap.rotation.z, 0, 15, dt);
     for (const p2 of K.staff) { if (p2.hold > 0 && (p2.hold -= dt) <= 0) p2.mode = 'idle'; p2.update(dt, p2.mode); }
   };
-  const pocketAt = (n, rot) => pocket(n) + rot; K.staffDo = (kind, i, mode, sec) => { const p = K.staff.filter((x) => x.kind === kind)[i || 0]; if (p) { p.mode = mode; p.hold = sec; } }; void HALL; void ROULETTE_KEYS; void U; return K;
+  const pocketAt = (n, rot) => pocket(n) + rot; K.staffDo = (kind, i, mode, sec) => { const p = K.staff.filter((x) => x.kind === kind)[i || 0]; if (p) { p.mode = mode; p.hold = sec; } }; return K;
 }

@@ -1,10 +1,19 @@
 # Reel Recoil
 
-A first-person shooter on a rooftop casino. Every gun has a mini slot machine bolted to it: spin the reels, and the better the win, the harder you hit for the next few seconds. Then you spin again.
+A first-person shooter set in and on top of a casino. Every gun has a mini slot machine bolted to it: spin the reels, and the better the win, the harder you hit for the next few seconds. Then you spin again.
 
 It runs in a desktop browser. Nothing to install.
 
 **Play:** <https://penguinsarelife123.github.io/reel-recoil/>, or download [`docs/index.html`](docs/index.html) and double-click it.
+
+## The maps
+
+Every match flips a fair coin between two maps, and everyone in the room gets the same one.
+
+| Map | What it is |
+| --- | --- |
+| Rooftop | A terrace at sunset around a giant slot machine, with a pool, a balcony and card walls to jump between |
+| Grand Lobby | Inside the casino: a stained-glass atrium with a balcony all the way round, a prize car in the middle, a slot gallery and a bar as side lanes. One team starts in the bank vault, the other on a theatre stage |
 
 ## Playing with friends
 
@@ -74,14 +83,14 @@ The house keeps a little of every bet, so the reliable way to earn chips is stil
 ```
 npm install
 npm run build    # writes docs/index.html; copy it to the gh-pages branch to update the live game
-npm test         # plays three full bot matches and millions of casino rounds without graphics
-npm run light    # re-bakes the lighting after changing src/arena.js or src/casino-map.js
+npm test         # plays full bot matches on both maps and millions of casino rounds without graphics
+npm run light    # re-bakes the lighting after changing any of the map files
 ```
 
 | File | What it holds |
 | --- | --- |
-| `src/arena.js` | The map: shapes, colliders, lamps, spawns |
-| `src/textures.js`, `src/world.js` | Materials with normal and displacement maps, water, neon, skyline |
+| `src/arena.js`, `src/lobby-map.js` | The two maps: shapes, colliders, lamps, spawns |
+| `src/textures.js`, `src/world.js`, `src/indoors.js`, `src/lobby-world.js` | Materials with normal and displacement maps, water, neon, skyline, indoor rooms |
 | `src/pipeline.js`, `src/sky.js` | Planar reflections, contact shadows, volumetric light, bloom, atmospheric scattering |
 | `src/look.js`, `src/body.js`, `src/rig.js` | Character options, the models built from them, animation |
 | `src/guns-data.js`, `src/guns.js`, `src/slots.js` | Gun numbers, gun models, reel odds |
