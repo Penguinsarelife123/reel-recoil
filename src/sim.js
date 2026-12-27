@@ -9,7 +9,7 @@ import { Slot, roll, WINS } from './slots.js';
 import { V, clamp, lerp } from './util.js';
 
 export const RULES = { target: 5, time: 110, freeze: 4, after: 5, size: 10, dice: 1 };
-export const PAY = { kill: 100, head: 25, hot: 15, assist: 40, round: 150, match: 600, jackpot: 100 };
+export const PAY = { kill: 50, head: 10, hot: 5, assist: 20, round: 75, match: 300, jackpot: 50 };
 const PART = { head: 1.7, body: 1, legs: 0.8 }, O = V(), Dv = V(), A = V(), B = V(), P = V(), Q = V();
 
 // Distance along a ray to a capsule, or -1.
