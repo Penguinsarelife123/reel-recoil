@@ -6,6 +6,13 @@ It runs in a desktop browser. Nothing to install.
 
 **Play:** <https://penguinsarelife123.github.io/reel-recoil/>, or download [`docs/index.html`](docs/index.html) and double-click it.
 
+## The modes
+
+- **Teams, 5 v 5:** rounds. Clear out the other side to win one, first to 5 rounds wins the match. When you're out, you're out until the next round.
+- **Free for all:** one non-stop race. First to 30 kills wins. You come back 3 seconds after you fall, away from the others, and nobody can hurt you for the first 1.5 seconds unless you attack first.
+
+Bots fill every match up to 10 players.
+
 ## The maps
 
 Every match flips a fair coin between two maps, and everyone in the room gets the same one.
@@ -94,7 +101,7 @@ npm run light    # re-bakes the lighting after changing any of the map files
 | `src/pipeline.js`, `src/sky.js` | Planar reflections, contact shadows, volumetric light, bloom, atmospheric scattering |
 | `src/look.js`, `src/body.js`, `src/rig.js` | Character options, the models built from them, animation |
 | `src/guns-data.js`, `src/guns.js`, `src/slots.js` | Gun numbers, gun models, reel odds |
-| `src/move.js`, `src/bots.js`, `src/sim.js` | Movement, bots, rounds and scoring |
+| `src/move.js`, `src/bots.js`, `src/sim.js` | Movement, bots, rounds, respawns and scoring |
 | `src/casino-games.js` | Casino rules and odds |
 | `src/casino-map.js`, `src/casino-world.js`, `src/casino.js` | The hall, its moving parts, and playing in it |
 | `src/cards.js`, `src/penguin.js` | Playing cards and penguins |
